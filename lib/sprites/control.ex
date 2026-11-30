@@ -2,7 +2,8 @@ defmodule Sprites.Control do
   @moduledoc """
   Module-level pool management for control connections.
 
-  Uses ETS tables to store per-sprite pools and control support flags.
+  Uses ETS tables to store pools and control support flags, keyed by base URL,
+  client token and sprite name.
   Pools are created lazily on first checkout and cached for reuse.
   """
 
@@ -176,7 +177,9 @@ defmodule Sprites.Control do
     pool
   end
 
+  # Sprite names are unique per org, so one name can address different sprites
+  # under different tokens. The token is hashed to keep it out of public ETS.
   defp sprite_key(%Sprite{name: name, client: client}) do
-    {client.base_url, name}
+    {client.base_url, :crypto.hash(:sha256, client.token), name}
   end
 end
