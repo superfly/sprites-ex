@@ -177,11 +177,8 @@ defmodule Sprites.Control do
     pool
   end
 
-  # Sprite names are unique only within an org, and the API resolves a name
-  # under the token's org, so the same base URL and name can address different
-  # sprites for different tokens. Pools hold connections authenticated with one
-  # token, so the token must be part of the key. Hash it to keep raw tokens out
-  # of the public ETS tables.
+  # Sprite names are unique per org, so one name can address different sprites
+  # under different tokens. The token is hashed to keep it out of public ETS.
   defp sprite_key(%Sprite{name: name, client: client}) do
     {client.base_url, :crypto.hash(:sha256, client.token), name}
   end

@@ -73,9 +73,6 @@ defmodule Sprites.ControlTest do
   end
 
   describe "control state is scoped to the client's token" do
-    # Sprite names are unique per org, and the API resolves a name under the
-    # token's org, so two tokens can address different sprites by one name.
-
     test "mark_unsupported for one token does not affect another token" do
       name = "shared-name-#{System.unique_integer([:positive])}"
       first = Sprite.new(Client.new("token-a"), name)
@@ -115,16 +112,19 @@ defmodule Sprites.ControlTest do
     end
   end
 
+  # gun reconnects after the server closes, and ControlConn then closes that
+  # connection before sending anything, so skip connections without a request.
   defp reject_upgrades(listener, test_pid) do
     {:ok, socket} = :gen_tcp.accept(listener)
-    request = read_headers(socket, "")
-    send(test_pid, {:upgrade_request, request})
 
-    :ok =
+    with {:ok, request} <- read_headers(socket, "") do
+      send(test_pid, {:upgrade_request, request})
+
       :gen_tcp.send(
         socket,
         "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
       )
+    end
 
     :gen_tcp.close(socket)
     reject_upgrades(listener, test_pid)
@@ -132,10 +132,11 @@ defmodule Sprites.ControlTest do
 
   defp read_headers(socket, acc) do
     if String.contains?(acc, "\r\n\r\n") do
-      acc
+      {:ok, acc}
     else
-      {:ok, data} = :gen_tcp.recv(socket, 0, 5_000)
-      read_headers(socket, acc <> data)
+      with {:ok, data} <- :gen_tcp.recv(socket, 0, 5_000) do
+        read_headers(socket, acc <> data)
+      end
     end
   end
 
