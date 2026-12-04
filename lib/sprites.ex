@@ -336,6 +336,75 @@ defmodule Sprites do
   end
 
   # ============================================================================
+  # Automation API
+  # ============================================================================
+
+  @doc """
+  Lists the automations on a sprite.
+
+  ## Examples
+
+      {:ok, automations} = Sprites.list_automations(sprite)
+  """
+  @spec list_automations(sprite()) :: {:ok, [Sprites.Automation.t()]} | {:error, term()}
+  def list_automations(sprite) do
+    Sprites.Automation.list(sprite)
+  end
+
+  @doc """
+  Gets a named automation.
+
+  ## Examples
+
+      {:ok, automation} = Sprites.get_automation(sprite, "nightly")
+  """
+  @spec get_automation(sprite(), String.t()) :: {:ok, Sprites.Automation.t()} | {:error, term()}
+  def get_automation(sprite, name) do
+    Sprites.Automation.get(sprite, name)
+  end
+
+  @doc """
+  Creates or updates a named automation. See `Sprites.Automation.put/3`.
+
+  ## Examples
+
+      {:ok, automation} =
+        Sprites.put_automation(sprite, "nightly",
+          when: %Sprites.Automation.Trigger{expression: "0 3 * * *"},
+          action: %Sprites.Automation.Action{type: "exec", argv: ["/app/backup.sh"]}
+        )
+  """
+  @spec put_automation(sprite(), String.t(), map() | keyword()) ::
+          {:ok, Sprites.Automation.t()} | {:error, term()}
+  def put_automation(sprite, name, attrs) do
+    Sprites.Automation.put(sprite, name, attrs)
+  end
+
+  @doc """
+  Deletes a named automation.
+
+  ## Examples
+
+      :ok = Sprites.delete_automation(sprite, "nightly")
+  """
+  @spec delete_automation(sprite(), String.t()) :: :ok | {:error, term()}
+  def delete_automation(sprite, name) do
+    Sprites.Automation.delete(sprite, name)
+  end
+
+  @doc """
+  Runs a named automation now. See `Sprites.Automation.run/2`.
+
+  ## Examples
+
+      {:ok, automation} = Sprites.run_automation(sprite, "nightly")
+  """
+  @spec run_automation(sprite(), String.t()) :: {:ok, Sprites.Automation.t()} | {:error, term()}
+  def run_automation(sprite, name) do
+    Sprites.Automation.run(sprite, name)
+  end
+
+  # ============================================================================
   # Session API
   # ============================================================================
 
