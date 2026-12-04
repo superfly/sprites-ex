@@ -129,6 +129,39 @@ sprite
 |> Stream.run()
 ```
 
+### Automations
+
+Automations wake a sprite or run a command in it on a cron schedule. They are
+available on Sprites 2 sprites.
+
+```elixir
+alias Sprites.Automation.{Action, Trigger}
+
+# Create or update (PUT semantics: fields you leave out keep their values)
+{:ok, automation} =
+  Sprites.put_automation(sprite, "nightly",
+    when: %Trigger{expression: "0 3 * * *", timezone: "America/New_York"},
+    action: %Action{type: "exec", argv: ["/app/backup.sh"], after: "sleep"}
+  )
+
+automation.next_runs  # => [~U[2026-12-05 08:00:00Z], ...]
+
+# Pause scheduled runs
+{:ok, _} = Sprites.put_automation(sprite, "nightly", enabled: false)
+
+# List, get, run now, delete
+{:ok, automations} = Sprites.list_automations(sprite)
+{:ok, automation} = Sprites.get_automation(sprite, "nightly")
+{:ok, _} = Sprites.run_automation(sprite, "nightly")
+:ok = Sprites.delete_automation(sprite, "nightly")
+```
+
+A wake action (`%Action{type: "wake", timeout: 600}`) keeps the sprite awake
+for `timeout` seconds. Exec actions default to a 300 second timeout; `after`
+is `"none"`, `"sleep_if_woken"`, or `"sleep"`. The `Sprites.Automation`
+module has `*_by_name` variants that take a client and sprite name. Rejected
+automations return `{:error, {:invalid_automation, body}}`.
+
 ## Test CLI
 
 The SDK includes a test CLI for integration testing with the shared test harness:
