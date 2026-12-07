@@ -117,7 +117,8 @@ defmodule Sprites.Automation do
     * `:next_runs` - Up to five upcoming cron times (DateTime)
     * `:last_scheduled_at` - Latest occurrence the scheduler considered
     * `:last_triggered_at` - When the automation last fired
-    * `:last_skipped_at` - Latest occurrence skipped for being over an hour late
+    * `:last_skipped_at` - Latest occurrence skipped, because it was over an
+      hour late or an earlier batch was still active
     * `:last_skip_reason` - Why the latest occurrence was skipped
     * `:last_finished_at` - When the latest exec completed
     * `:last_exit_code` - Latest exec exit code
@@ -160,6 +161,8 @@ defmodule Sprites.Automation do
     :last_error,
     next_runs: []
   ]
+
+  @put_keys [:when, :action, :enabled, "when", "action", "enabled"]
 
   @timestamp_fields [
     :created_at,
@@ -261,7 +264,8 @@ defmodule Sprites.Automation do
       scheduled runs.
 
   Fields left out keep their current values. A supplied `:when` or `:action`
-  replaces the whole object.
+  replaces the whole object, except that a `:when` without `:timezone` keeps
+  the current zone. Any other key raises `ArgumentError`.
 
   Returns `{:error, {:invalid_automation, body}}` when the API rejects the
   automation (for example, a bad cron expression or a time zone change).
@@ -368,8 +372,15 @@ defmodule Sprites.Automation do
     do: base_path(name) <> "/" <> Sprites.Path.encode_segment(automation_name)
 
   # Builds the PUT body from attrs, sending only the keys the caller set.
+  # Raises on unknown keys so a typo like `enable: false` is not sent as a
+  # no-op update.
   defp to_body(attrs) do
     attrs = Map.new(attrs)
+
+    case Enum.reject(Map.keys(attrs), &(&1 in @put_keys)) do
+      [] -> :ok
+      keys -> raise ArgumentError, "unknown automation attrs: #{inspect(keys)}"
+    end
 
     %{}
     |> maybe_put(:when, attrs |> field(:when) |> encode_nested(Trigger))
@@ -377,8 +388,14 @@ defmodule Sprites.Automation do
     |> maybe_put(:enabled, field(attrs, :enabled))
   end
 
-  # Maps a non-success response or transport failure to an error tuple.
-  defp handle_error({:ok, %{status: 400, body: body}}), do: {:error, {:invalid_automation, body}}
+  # Maps a non-success response or transport failure to an error tuple. Only a
+  # 400 whose code is invalid_automation gets that tag; other 400s, such as
+  # not_provider_sprite on a sprite that is not Sprites 2, stay api_error.
+  defp handle_error(
+         {:ok, %{status: 400, body: %{"error" => %{"code" => "invalid_automation"}} = body}}
+       ),
+       do: {:error, {:invalid_automation, body}}
+
   defp handle_error({:ok, %{status: 404, body: body}}), do: {:error, {:not_found, body}}
 
   defp handle_error({:ok, %{status: status, body: body}}),

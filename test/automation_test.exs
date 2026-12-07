@@ -81,7 +81,7 @@ defmodule Sprites.AutomationTest do
     end
 
     test "returns not_found on a 404 response", %{sprite: sprite} do
-      body = %{"error" => "not_found"}
+      body = %{"error" => %{"code" => "not_found", "message" => "automation not found"}}
 
       Req.Test.stub(__MODULE__, fn conn ->
         conn |> Plug.Conn.put_status(404) |> Req.Test.json(body)
@@ -135,7 +135,7 @@ defmodule Sprites.AutomationTest do
     end
 
     test "returns invalid_automation on a 400 response", %{sprite: sprite} do
-      body = %{"error" => "invalid_automation"}
+      body = %{"error" => %{"code" => "invalid_automation", "message" => "invalid cron"}}
 
       Req.Test.stub(__MODULE__, fn conn ->
         conn |> Plug.Conn.put_status(400) |> Req.Test.json(body)
@@ -143,6 +143,35 @@ defmodule Sprites.AutomationTest do
 
       assert {:error, {:invalid_automation, ^body}} =
                Automation.put(sprite, "nightly", when: %Trigger{expression: "bad"})
+    end
+
+    test "returns api_error on other 400 responses", %{sprite: sprite} do
+      body = %{"error" => %{"code" => "not_provider_sprite", "message" => "not Sprites 2"}}
+
+      Req.Test.stub(__MODULE__, fn conn ->
+        conn |> Plug.Conn.put_status(400) |> Req.Test.json(body)
+      end)
+
+      assert {:error, {:api_error, 400, ^body}} = Automation.put(sprite, "nightly", enabled: true)
+      assert {:error, {:api_error, 400, ^body}} = Automation.list(sprite)
+    end
+
+    test "raises on unknown attrs without sending a request", %{sprite: sprite} do
+      Req.Test.stub(__MODULE__, fn _conn -> flunk("no request expected") end)
+
+      assert_raise ArgumentError, ~r/unknown automation attrs/, fn ->
+        Automation.put(sprite, "nightly", enable: false)
+      end
+    end
+
+    test "accepts string keys", %{sprite: sprite} do
+      Req.Test.stub(__MODULE__, fn conn ->
+        {:ok, raw, conn} = Plug.Conn.read_body(conn)
+        assert Jason.decode!(raw) == %{"enabled" => false}
+        Req.Test.json(conn, %{"data" => @automation})
+      end)
+
+      assert {:ok, _} = Automation.put(sprite, "nightly", %{"enabled" => false})
     end
   end
 
@@ -155,6 +184,17 @@ defmodule Sprites.AutomationTest do
       end)
 
       assert :ok = Sprites.delete_automation(sprite, "nightly")
+    end
+
+    test "rejects empty and dot-segment names without sending a request", %{sprite: sprite} do
+      Req.Test.stub(__MODULE__, fn _conn -> flunk("no request expected") end)
+
+      for name <- ["", ".", ".."] do
+        assert_raise ArgumentError, fn -> Automation.delete(sprite, name) end
+        assert_raise ArgumentError, fn -> Automation.get(sprite, name) end
+        assert_raise ArgumentError, fn -> Automation.put(sprite, name, enabled: false) end
+        assert_raise ArgumentError, fn -> Automation.run(sprite, name) end
+      end
     end
   end
 
@@ -173,7 +213,7 @@ defmodule Sprites.AutomationTest do
     end
 
     test "returns api_error on other failures", %{sprite: sprite} do
-      body = %{"error" => "automation_run_unavailable"}
+      body = %{"error" => %{"code" => "automation_run_unavailable", "message" => "unavailable"}}
 
       Req.Test.stub(__MODULE__, fn conn ->
         conn |> Plug.Conn.put_status(503) |> Req.Test.json(body)
