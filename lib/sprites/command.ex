@@ -87,12 +87,62 @@ defmodule Sprites.Command do
     end
   end
 
+  # Wait to send the next stdin message while gun has more than this many
+  # messages queued, so a large write doesn't queue unbounded memory.
+  @stdin_max_queued 1
+  @stdin_drain_poll_ms 2
+
   @doc """
   Writes to stdin.
+
+  Data is sent as one WebSocket message per `Sprites.Protocol.stdin_chunk_size/0`
+  bytes, and each message waits until at most one earlier message is still
+  queued on the connection. Returns `{:error, :not_connected}` if the command
+  ends partway through a write; the rest is dropped. Writes over one chunk
+  from several processes at once may interleave.
   """
   @spec write_stdin(t(), iodata()) :: :ok | {:error, term()}
   def write_stdin(%__MODULE__{pid: pid}, data) do
-    GenServer.call(pid, {:write_stdin, data})
+    data
+    |> IO.iodata_to_binary()
+    |> Protocol.stdin_chunks()
+    |> Enum.with_index()
+    |> Enum.reduce_while(:ok, fn {chunk, index}, :ok ->
+      case write_stdin_chunk(pid, chunk, index) do
+        {:ok, transport} ->
+          wait_for_drain(transport)
+          {:cont, :ok}
+
+        {:error, _} = error ->
+          {:halt, error}
+      end
+    end)
+  end
+
+  # Sends one stdin message. A command that ends after the first message of a
+  # write has been sent drops the rest instead of crashing the caller.
+  defp write_stdin_chunk(pid, chunk, 0), do: GenServer.call(pid, {:write_stdin, chunk})
+
+  defp write_stdin_chunk(pid, chunk, _index) do
+    GenServer.call(pid, {:write_stdin, chunk})
+  catch
+    :exit, _ -> {:error, :not_connected}
+  end
+
+  # Blocks while the gun connection has more than @stdin_max_queued messages
+  # queued; returns once it has caught up or exited. A connection on another
+  # node can't be inspected, so writes to it don't wait.
+  defp wait_for_drain(transport) when node(transport) != node(), do: :ok
+
+  defp wait_for_drain(transport) do
+    case Process.info(transport, :message_queue_len) do
+      {:message_queue_len, queued} when queued > @stdin_max_queued ->
+        Process.sleep(@stdin_drain_poll_ms)
+        wait_for_drain(transport)
+
+      _ ->
+        :ok
+    end
   end
 
   @doc """
@@ -388,8 +438,15 @@ defmodule Sprites.Command do
       )
       when conn_pid != nil do
     frame_data = Protocol.encode_stdin(data, tty_mode)
-    ControlConn.send_data(conn_pid, frame_data)
-    {:reply, :ok, state}
+
+    reply =
+      try do
+        ControlConn.send_stdin(conn_pid, frame_data)
+      catch
+        :exit, _ -> {:error, :not_connected}
+      end
+
+    {:reply, reply, state}
   end
 
   def handle_call(
@@ -400,7 +457,7 @@ defmodule Sprites.Command do
       when conn != nil do
     frame_data = Protocol.encode_stdin(data, tty_mode)
     :gun.ws_send(conn, stream_ref, {:binary, frame_data})
-    {:reply, :ok, state}
+    {:reply, {:ok, conn}, state}
   end
 
   def handle_call({:write_stdin, _data}, _from, state) do
