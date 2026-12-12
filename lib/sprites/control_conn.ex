@@ -60,6 +60,15 @@ defmodule Sprites.ControlConn do
   end
 
   @doc """
+  Sends one stdin message through the control connection and returns the gun
+  connection it was queued on, so the caller can wait for that queue to drain.
+  """
+  @spec send_stdin(pid(), binary()) :: {:ok, pid()}
+  def send_stdin(pid, data) do
+    GenServer.call(pid, {:send_stdin, data})
+  end
+
+  @doc """
   Sends a text frame through the control connection.
   """
   @spec send_text(pid(), String.t()) :: :ok
@@ -127,6 +136,11 @@ defmodule Sprites.ControlConn do
       :gun.ws_send(state.conn, state.stream_ref, {:text, frame})
       {:reply, :ok, %{state | owner: owner, op_active: true}}
     end
+  end
+
+  def handle_call({:send_stdin, data}, _from, %{conn: conn, stream_ref: stream_ref} = state) do
+    :gun.ws_send(conn, stream_ref, {:binary, data})
+    {:reply, {:ok, conn}, state}
   end
 
   @impl true
