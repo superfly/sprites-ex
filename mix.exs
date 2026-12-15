@@ -8,7 +8,7 @@ defmodule Sprites.MixProject do
     [
       app: :sprites,
       version: @version,
-      elixir: "~> 1.15",
+      elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       name: "Sprites",
@@ -30,8 +30,6 @@ defmodule Sprites.MixProject do
     [
       {:req, "~> 0.5"},
       {:gun, "~> 2.1"},
-      # Cowlib 2.20 requires OTP 27; keep compatibility with Elixir 1.15 / OTP 26.
-      {:cowlib, "~> 2.19.0"},
       {:jason, "~> 1.4"},
       {:client_signals, "~> 0.5.0"},
       {:plug, "~> 1.0", only: :test},
