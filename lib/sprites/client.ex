@@ -79,7 +79,10 @@ defmodule Sprites.Client do
   """
   @spec delete_sprite(t(), String.t()) :: :ok | {:error, term()}
   def delete_sprite(client, name) do
-    case Req.delete(client.req, url: "/v1/sprites/#{Sprites.Path.encode_segment(name)}") do
+    case Req.delete(client.req,
+           url: "/v1/sprites/#{Sprites.Path.encode_segment(name)}",
+           headers: [{"sprites-delete-policy", "allow-missing"}]
+         ) do
       {:ok, %{status: status}} when status in 200..299 ->
         :ok
 

@@ -101,4 +101,22 @@ defmodule Sprites.PathTest do
       end
     end
   end
+
+  # // Ensure a delete declares its existing absent-is-success contract.
+  test "marks missing sprites as acceptable for delete" do
+    client = Client.new("test-token", base_url: "https://example.test")
+
+    adapter = fn request ->
+      assert Req.Request.get_header(request, "sprites-delete-policy") == ["allow-missing"]
+      assert Req.Request.get_header(request, "authorization") == ["Bearer test-token"]
+      {request, Req.Response.new(status: 404, body: %{})}
+    end
+
+    req =
+      client.req
+      |> Req.merge(adapter: __MODULE__)
+      |> Req.Request.put_private(:assert_request, adapter)
+
+    assert :ok = Client.delete_sprite(%{client | req: req}, "box")
+  end
 end
